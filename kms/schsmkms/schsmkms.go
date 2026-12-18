@@ -10,10 +10,15 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/CardContact/sc-hsm-cloud-service-go-client"
 	"go.step.sm/crypto/kms/apiv1"
+	"go.step.sm/crypto/kms/uri"
 )
+
+const Scheme = "schsmkms"
 
 type SmartCardHSMKMS struct {
 	client *openapi.APIClient
@@ -135,4 +140,139 @@ func (k *SmartCardHSMKMS) CreateSigner(req *apiv1.CreateSignerRequest) (crypto.S
 		return nil, fmt.Errorf("schsmkms: signingKey must not be empty")
 	}
 	return openapi.NewSigner(k.client, req.SigningKey)
+}
+
+func (k *SmartCardHSMKMS) SearchKeys(req *apiv1.SearchKeysRequest) (*apiv1.SearchKeysResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("schsmkms: search request cannot be nil")
+	}
+
+	filter, err := parseKeyFilter(req.Query)
+	if err != nil {
+		return nil, fmt.Errorf("schsmkms: failed parsing query: %w", err)
+	}
+
+	ctx := context.Background()
+
+	keys, httpRsp, err := k.client.DefaultAPI.GetKeyList(ctx).Execute()
+
+	if httpRsp.StatusCode != 200 {
+		return nil, fmt.Errorf("schsmkms: server responded with %v while trying to retrieve available keys", httpRsp.StatusCode)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("schsmkms: Retrieving a key list failed: %w", err)
+	}
+	defer httpRsp.Body.Close()
+
+	results := make([]apiv1.SearchKeyResult, 0, len(keys))
+	for _, key := range keys {
+		if key.Type == openapi.KEYTYPE_AES {
+			continue
+		}
+		if !keyMatches(key, filter) {
+			continue
+		}
+		derBytes, err := base64.StdEncoding.DecodeString(*key.Pubkey)
+		if err != nil {
+			return nil, fmt.Errorf("schsmkms: Decoding public key failed: %w", err)
+		}
+
+		pubKey, err := x509.ParsePKIXPublicKey(derBytes)
+		if err != nil {
+			// Skip keys with curves Go's x509 cannot parse (e.g. brainpool, secp256k1).
+			continue
+		}
+
+		results = append(results, apiv1.SearchKeyResult{
+			Name:      key.Id,
+			PublicKey: pubKey,
+			CreateSignerRequest: apiv1.CreateSignerRequest{
+				SigningKey: key.Id,
+			},
+		})
+	}
+
+	return &apiv1.SearchKeysResponse{
+		Results: results,
+	}, nil
+}
+
+func parseKeyFilter(query string) (url.Values, error) {
+	if strings.TrimSpace(query) == "" {
+		return nil, nil
+	}
+	raw := query
+	if !uri.HasScheme(Scheme, query) {
+		raw = Scheme + ":" + query
+	}
+	u, err := uri.ParseWithScheme(Scheme, raw)
+	if err != nil {
+		return nil, err
+	}
+	return u.Values, nil
+}
+
+func keyMatches(key openapi.Key, filter url.Values) bool {
+	if len(filter) == 0 {
+		return true
+	}
+	if v := filter.Get("id"); v != "" && key.Id != v {
+		return false
+	}
+	if v := filter.Get("label"); v != "" && key.Label != v {
+		return false
+	}
+	if v := filter.Get("type"); v != "" && !strings.EqualFold(string(key.Type), v) {
+		return false
+	}
+	if v := filter.Get("size"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil || key.Size != int32(n) {
+			return false
+		}
+	}
+	if v := firstNonEmpty(filter, "keyDomain", "key-domain"); v != "" {
+		if key.KeyDomain == nil || *key.KeyDomain != v {
+			return false
+		}
+	}
+	if v := firstNonEmpty(filter, "algorithm", "algorithms"); v != "" {
+		if !containsAlgorithm(key.Algorithms, v) {
+			return false
+		}
+	}
+	if v := firstNonEmpty(filter, "hsm", "hsms"); v != "" {
+		if !containsString(key.Hsms, v) {
+			return false
+		}
+	}
+	return true
+}
+
+func firstNonEmpty(values url.Values, keys ...string) string {
+	for _, k := range keys {
+		if v := values.Get(k); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func containsAlgorithm(algs []openapi.KeyAlgorithm, want string) bool {
+	for _, a := range algs {
+		if strings.EqualFold(string(a), want) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsString(ss []string, want string) bool {
+	for _, s := range ss {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }

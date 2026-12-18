@@ -216,7 +216,7 @@ func TestSmartCardHSMKMS_GetPublicKey(t *testing.T) {
 			key := openapi.Key{
 				Id:     "key-id-ec",
 				Label:  "key-label-ec",
-				Type:   openapi.EC,
+				Type:   openapi.KEYTYPE_EC,
 				Pubkey: &ecPubB64,
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -225,7 +225,7 @@ func TestSmartCardHSMKMS_GetPublicKey(t *testing.T) {
 			key := openapi.Key{
 				Id:     "key-id-rsa",
 				Label:  "key-label-rsa",
-				Type:   openapi.RSA,
+				Type:   openapi.KEYTYPE_RSA,
 				Pubkey: &rsaPubB64,
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -234,7 +234,7 @@ func TestSmartCardHSMKMS_GetPublicKey(t *testing.T) {
 			key := openapi.Key{
 				Id:     "key-id-invalid-b64",
 				Label:  "invalid-b64",
-				Type:   openapi.EC,
+				Type:   openapi.KEYTYPE_EC,
 				Pubkey: &invalidBase64,
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -243,7 +243,7 @@ func TestSmartCardHSMKMS_GetPublicKey(t *testing.T) {
 			key := openapi.Key{
 				Id:     "key-id-invalid-der",
 				Label:  "invalid-der",
-				Type:   openapi.EC,
+				Type:   openapi.KEYTYPE_EC,
 				Pubkey: &invalidDER,
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -340,7 +340,7 @@ func TestSmartCardHSMKMS_CreateSigner(t *testing.T) {
 			key := openapi.Key{
 				Id:     "valid-key",
 				Label:  "my-key",
-				Type:   openapi.EC,
+				Type:   openapi.KEYTYPE_EC,
 				Pubkey: &ecPubB64,
 			}
 			w.Header().Set("Content-Type", "application/json")

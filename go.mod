@@ -318,3 +318,5 @@ tool (
 	golang.org/x/vuln/cmd/govulncheck
 	gotest.tools/gotestsum
 )
+
+replace github.com/CardContact/sc-hsm-cloud-service-go-client => github.com/CardContact/sc-hsm-cloud-service-go-client v0.0.0-20261218144258-3389a934c7f7
